@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hostel Mess Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chosen Palette: Warm Neutrals (Slate, Zinc, Amber) -->
+    <!-- Application Structure Plan: A single-page application with three primary views: a unified login/landing page, a student portal, and an admin portal. This task-oriented design separates user journeys from the start. Students see a simple tabbed interface focusing on their primary task (attendance), while the admin gets a multi-section dashboard for management tasks (settings, students, billing). This separation prevents information overload and provides a clear, intuitive workflow for each user type based on their specific needs outlined in the source document. -->
+    <!-- Visualization & Content Choices: Report Info: Attendance tracking -> Goal: Allow students to mark absence -> Viz/Method: Interactive HTML Calendar -> Interaction: Click on future dates to toggle status, with JS logic to enforce the 9 AM deadline. Justification: A calendar is the most intuitive UI for date-based tasks. | Report Info: Billing -> Goal: Calculate and display bills -> Viz/Method: Dynamic HTML Table -> Interaction: Admin clicks a 'Generate' button to trigger JS calculation and DOM manipulation to populate the table. Justification: A table is the standard and clearest way to present itemized financial data for multiple users. No complex charts are needed as the data relationships are simple arithmetic. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        .calendar-day { transition: all 0.2s ease-in-out; }
+        .calendar-day:hover:not(.disabled) { transform: scale(1.05); box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .disabled { cursor: not-allowed; background-color: #f3f4f6; color: #9ca3af; }
+        .absent { background-color: #fecaca; border-color: #f87171; }
+        .present { background-color: #d1fae5; border-color: #6ee7b7; }
+        .locked { background-color: #e5e7eb; color: #6b7280; }
+        .today { border: 2px solid #fbbf24; }
+        .attendance-cell { width: 40px; height: 40px; text-align: center; cursor: pointer; transition: transform 0.1s ease; }
+        .attendance-cell:hover { transform: scale(1.1); }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            margin-left: -20px;
+            margin-top: -20px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        #app-container.loading {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+    <div id="loader" class="loader hidden"></div>
+    <div id="app-container">
+        <div id="app" class="min-h-screen flex flex-col items-center justify-center p-4">
+
+            <!-- Login View -->
+            <main id="login-view" class="w-full max-w-md">
+                <div class="bg-white p-8 rounded-2xl shadow-lg text-center">
+                    <h1 class="text-3xl font-bold text-slate-700 mb-2">Hostel Mess Portal</h1>
+                    <p class="text-slate-500 mb-8">Please select your login type.</p>
+                    <div class="space-y-4">
+                        <button id="show-student-login" class="w-full bg-amber-500 text-white py-3 px-4 rounded-lg font-semibold hover:bg-amber-600 transition">Student Login</button>
+                        <button id="show-admin-login" class="w-full bg-slate-700 text-white py-3 px-4 rounded-lg font-semibold hover:bg-slate-800 transition">Admin Login</button>
+                    </div>
+                </div>
+
+                <!-- Student Login Form -->
+                <form id="student-login-form" class="hidden mt-6 bg-white p-8 rounded-2xl shadow-lg">
+                    <h2 class="text-2xl font-bold text-center text-slate-700 mb-6">Student Login</h2>
+                    <div class="space-y-4">
+                        <input type="text" id="student-username" placeholder="Username (e.g., student1)" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <input type="password" id="student-password" placeholder="Password" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                    <p id="student-error" class="text-red-500 text-sm mt-2 text-center h-4"></p>
+                    <button type="submit" class="w-full mt-4 bg-amber-500 text-white py-3 rounded-lg font-semibold hover:bg-amber-600 transition">Login</button>
+                    <button type="button" class="back-to-selection w-full mt-2 text-slate-500 hover:text-slate-700">Back</button>
+                </form>
+
+                <!-- Admin Login Form -->
+                <form id="admin-login-form" class="hidden mt-6 bg-white p-8 rounded-2xl shadow-lg">
+                    <h2 class="text-2xl font-bold text-center text-slate-700 mb-6">Admin Login</h2>
+                    <div class="space-y-4">
+                        <input type="text" id="admin-username" placeholder="Username (admin)" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-500">
+                        <input type="password" id="admin-password" placeholder="Password" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-500">
+                    </div>
+                    <p id="admin-error" class="text-red-500 text-sm mt-2 text-center h-4"></p>
+                    <button type="submit" class="w-full mt-4 bg-slate-700 text-white py-3 rounded-lg font-semibold hover:bg-slate-800 transition">Login</button>
+                    <button type="button" class="back-to-selection w-full mt-2 text-slate-500 hover:text-slate-700">Back</button>
+                </form>
+            </main>
+
+            <!-- Student Portal -->
+            <main id="student-portal" class="hidden w-full max-w-5xl">
+                <header class="flex justify-between items-center mb-6">
+                    <div>
+                        <h1 class="text-3xl font-bold text-slate-800">Welcome, <span id="student-name-display"></span>!</h1>
+                        <p class="text-slate-500">Manage your mess attendance and view your bills.</p>
+                    </div>
+                    <button data-action="logout" class="bg-red-500 text-white py-2 px-4 rounded-lg font-semibold hover:bg-red-600 transition">Logout</button>
+                </header>
+                
+                <div class="bg-white p-6 rounded-2xl shadow-lg">
+                    <!-- Student Tabs -->
+                    <div class="border-b border-slate-200 mb-6">
+                        <nav class="-mb-px flex space-x-6" aria-label="Tabs">
+                            <button class="student-tab whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm" data-tab="attendance">Attendance Calendar</button>
+                            <button class="student-tab whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm" data-tab="bill">My Bill</button>
+                        </nav>
+                    </div>
+
+                    <!-- Attendance Tab Content -->
+                    <div id="student-tab-attendance">
+                        <div class="bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-lg mb-6">
+                            <h3 class="font-bold">Attendance Rule</h3>
+                            <p>Attendance is 'Present' by default. To mark yourself 'Absent' for any day, you must do so before <strong>9:00 AM</strong> of the previous day.</p>
+                        </div>
+                        <div id="student-calendar" class="text-center">
+                            <div class="flex justify-between items-center mb-4">
+                                <button data-action="student-prev-month" class="p-2 rounded-full hover:bg-slate-100">&lt;</button>
+                                <h2 id="student-month-year" class="text-xl font-bold"></h2>
+                                <button data-action="student-next-month" class="p-2 rounded-full hover:bg-slate-100">&gt;</button>
+                            </div>
+                            <div class="grid grid-cols-7 gap-2 text-sm text-slate-500 mb-2">
+                                <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+                            </div>
+                            <div id="student-calendar-body" class="grid grid-cols-7 gap-2"></div>
+                        </div>
+                    </div>
+
+                    <!-- Bill Tab Content -->
+                    <div id="student-tab-bill" class="hidden">
+                        <h2 class="text-2xl font-bold text-slate-700 mb-2">Your Bill for <span id="bill-month-display">This Month</span></h2>
+                        <div id="payment-status-badge" class="text-right mb-4"></div>
+                        <div id="student-bill-details" class="bg-slate-50 p-6 rounded-lg space-y-3">
+                        <p class="text-center text-slate-500">Your bill has not been generated yet.</p>
+                        </div>
+                    </div>
+                </div>
+            </main>
+
+            <!-- Admin Portal -->
+            <main id="admin-portal" class="hidden w-full max-w-7xl">
+                <header class="flex justify-between items-center mb-6">
+                    <div>
+                        <h1 class="text-3xl font-bold text-slate-800">Admin Dashboard</h1>
+                        <p class="text-slate-500">Manage students, settings, and billing.</p>
+                    </div>
+                    <button data-action="logout" class="bg-red-500 text-white py-2 px-4 rounded-lg font-semibold hover:bg-red-600 transition">Logout</button>
+                </header>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Left Column -->
+                    <div class="lg:col-span-1 space-y-6">
+                        <!-- Settings -->
+                        <div class="bg-white p-6 rounded-2xl shadow-lg">
+                            <h2 class="text-xl font-bold text-slate-700 mb-4">Mess Settings</h2>
+                            <div class="space-y-3">
+                                <div>
+                                    <label for="mess-cost" class="block text-sm font-medium text-slate-600">Per Day Mess Cost (₹)</label>
+                                    <input type="number" id="mess-cost" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-500">
+                                </div>
+                                <div>
+                                    <label for="rent-cost" class="block text-sm font-medium text-slate-600">Monthly Rent (₹)</label>
+                                    <input type="number" id="rent-cost" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-500">
+                                </div>
+                                <button data-action="save-settings" class="w-full bg-slate-700 text-white py-2 rounded-lg font-semibold hover:bg-slate-800 transition">Save Settings</button>
+                                <p id="settings-success" class="text-green-600 text-sm text-center h-4"></p>
+                            </div>
+                        </div>
+                        <!-- Student Management -->
+                        <div class="bg-white p-6 rounded-2xl shadow-lg">
+                            <h2 class="text-xl font-bold text-slate-700 mb-4">Student Management</h2>
+                            <div id="student-list" class="space-y-2 mb-4 max-h-48 overflow-y-auto"></div>
+                            <h3 class="font-semibold text-slate-600 mt-6 mb-2">Add New Student</h3>
+                            <form id="add-student-form" class="space-y-3">
+                                <input type="text" id="new-student-name" placeholder="Full Name" class="w-full px-3 py-2 border border-slate-300 rounded-lg" required>
+                                <input type="text" id="new-student-username" placeholder="Username" class="w-full px-3 py-2 border border-slate-300 rounded-lg" required>
+                                <input type="password" id="new-student-password" placeholder="Password" class="w-full px-3 py-2 border border-slate-300 rounded-lg" required>
+                                <button type="submit" class="w-full bg-amber-500 text-white py-2 rounded-lg font-semibold hover:bg-amber-600 transition">Add Student</button>
+                            </form>
+                        </div>
+                    </div>
+                    <!-- Right Column -->
+                    <div class="lg:col-span-2 space-y-6">
+                        <!-- Attendance Overview -->
+                        <div class="bg-white p-6 rounded-2xl shadow-lg">
+                            <div class="flex justify-between items-center mb-4">
+                                <h2 class="text-xl font-bold text-slate-700">Attendance Overview</h2>
+                                <div id="month-navigation" class="flex items-center">
+                                    <button data-action="admin-prev-month" class="p-2 rounded-full hover:bg-slate-100">&lt;</button>
+                                    <h2 id="admin-month-year" class="text-xl font-bold mx-4"></h2>
+                                    <button data-action="admin-next-month" class="p-2 rounded-full hover:bg-slate-100">&gt;</button>
+                                </div>
+                            </div>
+                            
+                            <div class="border-b border-slate-200 mb-4">
+                                <nav class="-mb-px flex space-x-6" aria-label="Tabs">
+                                    <button class="admin-attendance-tab whitespace-nowrap pb-2 px-1 border-b-2 font-medium text-sm" data-tab="individual">Individual View</button>
+                                    <button class="admin-attendance-tab whitespace-nowrap pb-2 px-1 border-b-2 font-medium text-sm" data-tab="common">Common View</button>
+                                    <button class="admin-attendance-tab whitespace-nowrap pb-2 px-1 border-b-2 font-medium text-sm" data-tab="daily">Daily View</button>
+                                </nav>
+                            </div>
+
+                            <div id="admin-attendance-individual">
+                                <select id="admin-student-select" class="w-full mb-4 p-2 border border-slate-300 rounded-lg">
+                                    <option value="">Select a student...</option>
+                                </select>
+                                <div id="admin-calendar" class="text-center hidden">
+                                    <div class="grid grid-cols-7 gap-2 text-sm text-slate-500 mb-2">
+                                        <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+                                    </div>
+                                    <div id="admin-calendar-body" class="grid grid-cols-7 gap-2"></div>
+                                </div>
+                            </div>
+
+                            <div id="admin-attendance-common" class="hidden">
+                                <div id="common-attendance-grid" class="overflow-x-auto"></div>
+                            </div>
+                            
+                            <div id="admin-attendance-daily" class="hidden">
+                                <div class="mb-4">
+                                    <label for="daily-attendance-datepicker" class="block text-sm font-medium text-slate-600 mb-1">Select a Date:</label>
+                                    <input type="date" id="daily-attendance-datepicker" class="w-full p-2 border border-slate-300 rounded-lg">
+                                </div>
+                                <div id="daily-attendance-list" class="space-y-2 max-h-96 overflow-y-auto"></div>
+                            </div>
+
+
+                        </div>
+                        <!-- Billing -->
+                        <div class="bg-white p-6 rounded-2xl shadow-lg">
+                            <h2 class="text-xl font-bold text-slate-700 mb-4">Billing Calculation</h2>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                <div>
+                                    <label for="common-extra-charge" class="block text-sm font-medium text-slate-600">Common Extra Charge (₹)</label>
+                                    <input type="number" id="common-extra-charge" placeholder="0.00" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-500">
+                                </div>
+                                <div>
+                                    <label for="common-extra-note" class="block text-sm font-medium text-slate-600">Common Note</label>
+                                    <input type="text" id="common-extra-note" placeholder="e.g., Diwali Party" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-slate-500">
+                                </div>
+                            </div>
+                            <button data-action="generate-bills" class="w-full bg-green-600 text-white py-2 rounded-lg font-semibold hover:bg-green-700 transition mb-4">Generate Bills for Last Month</button>
+                            <div class="overflow-x-auto">
+                                <table class="min-w-full divide-y divide-slate-200">
+                                    <thead class="bg-slate-50">
+                                        <tr>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Student</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Present Days</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Mess</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Rent</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Extra Charges</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Notes</th>
+                                            <th class="px-4 py-3 text-left text-xs font-medium text-slate-500 uppercase">Total Bill</th>
+                                            <th class="px-4 py-3 text-center text-xs font-medium text-slate-500 uppercase">Payment Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="billing-table-body" class="bg-white divide-y divide-slate-200">
+                                        <tr><td colspan="8" class="px-6 py-4 text-center text-slate-500">Bills have not been generated yet.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+
+    <script>
+        // --- 1. INITIALIZE FIREBASE ---
+        // PASTE YOUR FIREBASE CONFIG OBJECT HERE
+        const firebaseConfig = {
+            apiKey: "AIzaSyB-sUMwEfNOEHru4ymQ0CkRI-vZPkYQtdw",
+            authDomain: "hostelmessapp-cordova.firebaseapp.com",
+            projectId: "hostelmessapp-cordova",
+            storageBucket: "hostelmessapp-cordova.appspot.com",
+            messagingSenderId: "256082747946",
+            appId: "1:256082747946:web:ab685ff8d4de43607dd953",
+            measurementId: "G-33P07CBYQW"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- STATE MANAGEMENT ---
+            const state = {
+                currentUser: null,
+                userType: null,
+                activeStudentTab: 'attendance',
+                activeAdminAttendanceTab: 'individual',
+                studentCalendarDate: new Date(),
+                adminCalendar: {
+                    date: new Date(),
+                    selectedStudent: null,
+                    selectedDailyDate: new Date().toISOString().split('T')[0]
+                },
+                settings: { messCostPerDay: 100, rentPerMonth: 5000 },
+                students: [], // This will be populated by Firestore
+                adminCredentials: { username: 'admin', password: 'admin123' }, // Kept local for simplicity
+            };
+
+            const loader = document.getElementById('loader');
+            const appContainer = document.getElementById('app-container');
+
+            const showLoader = (show) => {
+                loader.classList.toggle('hidden', !show);
+                appContainer.classList.toggle('loading', show);
+            };
+
+            // --- DOM SELECTORS ---
+            const views = {
+                login: document.getElementById('login-view'),
+                student: document.getElementById('student-portal'),
+                admin: document.getElementById('admin-portal'),
+            };
+            const loginForms = {
+                selection: document.querySelector('#login-view > div'),
+                student: document.getElementById('student-login-form'),
+                admin: document.getElementById('admin-login-form'),
+            };
+
+            // --- HELPER FUNCTIONS ---
+            const formatDate = (date) => date.toISOString().split('T')[0];
+
+            // --- FIREBASE LOGIC ---
+            const fb = {
+                async loginStudent(username, password) {
+                    const snapshot = await db.collection('students').where('id', '==', username).where('password', '==', password).get();
+                    if (snapshot.empty) {
+                        return null;
+                    }
+                    const doc = snapshot.docs[0];
+                    return { docId: doc.id, ...doc.data() };
+                },
+                saveSettings(settings) {
+                    return db.collection('settings').doc('config').set(settings);
+                },
+                addStudent(studentData) {
+                    return db.collection('students').doc(studentData.id).set(studentData);
+                },
+                removeStudent(studentId) {
+                    return db.collection('students').doc(studentId).delete();
+                },
+                updateStudent(studentId, data) {
+                    return db.collection('students').doc(studentId).update(data);
+                }
+            };
+
+            // --- STATE MODIFICATION & LOGIC ---
+            const logic = {
+                async login(username, password, type) {
+                    showLoader(true);
+                    if (type === 'student') {
+                        const user = await fb.loginStudent(username, password);
+                        if (user) {
+                            state.currentUser = user;
+                            state.userType = 'student';
+                            state.studentCalendarDate = new Date();
+                        }
+                    } else { // Admin
+                        if (username === state.adminCredentials.username && password === state.adminCredentials.password) {
+                            state.currentUser = { username: 'admin' };
+                            state.userType = 'admin';
+                            state.adminCalendar.date = new Date();
+                        }
+                    }
+                    showLoader(false);
+                    return !!state.currentUser;
+                },
+                logout() {
+                    state.currentUser = null;
+                    state.userType = null;
+                },
+                async saveSettings(messCost, rent) {
+                    showLoader(true);
+                    const newSettings = {
+                        messCostPerDay: parseFloat(messCost) || 0,
+                        rentPerMonth: parseFloat(rent) || 0,
+                    };
+                    await fb.saveSettings(newSettings);
+                    showLoader(false);
+                    return true;
+                },
+                async addStudent(name, username, password) {
+                    if (state.students.some(s => s.id === username)) {
+                        alert('Username already exists!');
+                        return false;
+                    }
+                    showLoader(true);
+                    
+                    const creationDate = new Date();
+                    const year = creationDate.getFullYear();
+                    const month = creationDate.getMonth();
+                    const dayOfCreation = creationDate.getDate();
+                    const initialAttendance = {};
+
+                    // Mark all days before today in the current month as Absent
+                    for (let day = 1; day < dayOfCreation; day++) {
+                        const date = new Date(year, month, day);
+                        const dateString = formatDate(date);
+                        initialAttendance[dateString] = 'Absent';
+                    }
+
+                    await fb.addStudent({ 
+                        id: username, 
+                        name: name, 
+                        password: password, 
+                        attendance: initialAttendance, 
+                        bill: null,
+                        creationDate: creationDate.toISOString() 
+                    });
+                    showLoader(false);
+                    return true;
+                },
+                async removeStudent(studentId) {
+                    showLoader(true);
+                    await fb.removeStudent(studentId);
+                    showLoader(false);
+                },
+                toggleAttendance(dateString) {
+                    const currentStatus = state.currentUser.attendance[dateString] || 'Present';
+                    const newStatus = currentStatus === 'Present' ? 'Absent' : 'Present';
+                    const key = `attendance.${dateString}`;
+                    fb.updateStudent(state.currentUser.id, { [key]: newStatus });
+                },
+                adminToggleAttendance(studentId, dateString) {
+                    const student = state.students.find(s => s.id === studentId);
+                    if (!student) return;
+                    const currentStatus = student.attendance[dateString] || 'Present';
+                    const newStatus = currentStatus === 'Present' ? 'Absent' : 'Present';
+                    const key = `attendance.${dateString}`;
+                    fb.updateStudent(student.id, { [key]: newStatus });
+                },
+                confirmPayment(studentId) {
+                    fb.updateStudent(studentId, { 'bill.paid': true });
+                },
+                updateBillExtras(studentId, extraCharge, extraNotes) {
+                    const student = state.students.find(s => s.id === studentId);
+                    if (!student || !student.bill) return;
+                    const newTotal = student.bill.mess + student.bill.rent + extraCharge;
+                    fb.updateStudent(studentId, {
+                        'bill.extra': extraCharge,
+                        'bill.extraNotes': extraNotes,
+                        'bill.total': newTotal
+                    });
+                },
+                async generateBills(commonExtra, commonNote) {
+                    showLoader(true);
+                    const lastMonthDate = new Date();
+                    lastMonthDate.setDate(0);
+                    const year = lastMonthDate.getFullYear();
+                    const month = lastMonthDate.getMonth();
+                    const monthName = lastMonthDate.toLocaleString('default', { month: 'long', year: 'numeric' });
+                    const daysInLastMonth = lastMonthDate.getDate();
+
+                    const batch = db.batch();
+
+                    for (const student of state.students) {
+                        const studentCreationDate = student.creationDate ? new Date(student.creationDate) : null;
+                        let firstBillableDay = 1;
+
+                        if (studentCreationDate) {
+                            const creationYear = studentCreationDate.getFullYear();
+                            const creationMonth = studentCreationDate.getMonth();
+                            
+                            // If student was created after the billing month, skip them entirely
+                            if (creationYear > year || (creationYear === year && creationMonth > month)) {
+                                continue; 
+                            }
+                            
+                            // If student was created during the billing month, start counting from their creation day
+                            if (creationYear === year && creationMonth === month) {
+                                firstBillableDay = studentCreationDate.getDate();
+                            }
+                        }
+
+                        let presentDays = 0;
+                        for (let day = 1; day <= daysInLastMonth; day++) {
+                             // If the current day is before the student joined that month, skip it.
+                            if (day < firstBillableDay) {
+                                continue;
+                            }
+
+                            const date = new Date(year, month, day);
+                            const dateString = formatDate(date);
+                            if ((student.attendance[dateString] || 'Present') === 'Present') {
+                                presentDays++;
+                            }
+                        }
+
+                        const messCharges = presentDays * state.settings.messCostPerDay;
+                        const rent = state.settings.rentPerMonth;
+                        const totalBill = messCharges + rent + commonExtra;
+                        
+                        const bill = {
+                            month: monthName,
+                            mess: messCharges,
+                            rent: rent,
+                            extra: commonExtra,
+                            extraNotes: commonNote,
+                            total: totalBill,
+                            paid: false,
+                        };
+                        
+                        const studentRef = db.collection('students').doc(student.id);
+                        batch.update(studentRef, { bill });
+                    }
+                    await batch.commit();
+                    showLoader(false);
+                    alert(`Bills for ${monthName} have been generated.`);
+                }
+            };
+            
+            // --- RENDER FUNCTIONS --- (Mostly unchanged, they read from local state)
+            const render = () => {
+                Object.values(views).forEach(v => v.classList.add('hidden'));
+                if (state.userType === 'student') {
+                    views.student.classList.remove('hidden');
+                    renderStudentPortal();
+                } else if (state.userType === 'admin') {
+                    views.admin.classList.remove('hidden');
+                    renderAdminPortal();
+                } else {
+                    views.login.classList.remove('hidden');
+                    renderLoginView();
+                }
+            };
+            const renderLoginView = () => {
+                loginForms.student.classList.add('hidden');
+                loginForms.admin.classList.add('hidden');
+                loginForms.selection.classList.remove('hidden');
+            };
+            const renderStudentPortal = () => {
+                if (!state.currentUser) return;
+                document.getElementById('student-name-display').textContent = state.currentUser.name;
+                
+                document.querySelectorAll('.student-tab').forEach(tab => {
+                    const isSelected = tab.dataset.tab === state.activeStudentTab;
+                    tab.classList.toggle('text-amber-600', isSelected);
+                    tab.classList.toggle('border-amber-500', isSelected);
+                    tab.classList.toggle('text-slate-500', !isSelected);
+                    tab.classList.toggle('border-transparent', !isSelected);
+                    document.getElementById(`student-tab-${tab.dataset.tab}`).classList.toggle('hidden', !isSelected);
+                });
+                renderStudentCalendar();
+                renderStudentBill();
+            };
+            const createCalendarHTML = (date, attendance, options = {}) => {
+                const month = date.getMonth();
+                const year = date.getFullYear();
+                const firstDay = new Date(year, month, 1).getDay();
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                const today = new Date();
+                const deadline = new Date();
+                deadline.setDate(deadline.getDate() + 1);
+                deadline.setHours(9, 0, 0, 0);
+
+                let html = Array(firstDay).fill('<div></div>').join('');
+
+                for (let day = 1; day <= daysInMonth; day++) {
+                    const dayDate = new Date(year, month, day);
+                    const dateString = formatDate(dayDate);
+                    const status = attendance[dateString] || 'Present';
+                    
+                    const classes = ['calendar-day', 'p-4', 'border', 'rounded-lg', 'flex', 'items-center', 'justify-center'];
+                    let dataAttrs = '';
+                    let title = '';
+
+                    if (options.isStudent) {
+                        if (dayDate < today.setHours(0,0,0,0) || dayDate < deadline) {
+                            classes.push('locked');
+                            title = dayDate < deadline ? 'Deadline has passed.' : 'Past date.';
+                        } else {
+                            classes.push('cursor-pointer');
+                            dataAttrs = `data-action="toggle-attendance" data-date="${dateString}"`;
+                        }
+                    } else { // is Admin
+                        classes.push('cursor-pointer');
+                        dataAttrs = `data-action="admin-toggle-attendance" data-student-id="${options.studentId}" data-date="${dateString}"`;
+                    }
+                    
+                    if (year === today.getFullYear() && month === today.getMonth() && day === today.getDate()) {
+                        classes.push('today');
+                    }
+                    classes.push(status === 'Present' ? 'present' : 'absent');
+                    
+                    html += `<div class="${classes.join(' ')}" title="${title}" ${dataAttrs}>${day}</div>`;
+                }
+                return html;
+            };
+            const renderStudentCalendar = () => {
+                const date = state.studentCalendarDate;
+                document.getElementById('student-month-year').textContent = date.toLocaleString('default', { month: 'long', year: 'numeric' });
+                document.getElementById('student-calendar-body').innerHTML = createCalendarHTML(date, state.currentUser.attendance, { isStudent: true });
+            };
+            const renderStudentBill = () => {
+                const bill = state.currentUser.bill;
+                const detailsEl = document.getElementById('student-bill-details');
+                const monthEl = document.getElementById('bill-month-display');
+                const statusEl = document.getElementById('payment-status-badge');
+
+                if (!bill) {
+                    monthEl.textContent = 'any month';
+                    statusEl.innerHTML = '';
+                    detailsEl.innerHTML = `<p class="text-center text-slate-500">Your bill has not been generated yet.</p>`;
+                    return;
+                }
+                
+                monthEl.textContent = `for ${bill.month}`;
+                statusEl.innerHTML = bill.paid
+                    ? `<span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">Paid</span>`
+                    : `<span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-red-100 text-red-800">Unpaid</span>`;
+
+                detailsEl.innerHTML = `
+                    <div class="flex justify-between items-center"><span class="text-slate-600">Mess Charges:</span><span class="font-bold text-lg">₹${(bill.mess || 0).toFixed(2)}</span></div>
+                    <div class="flex justify-between items-center"><span class="text-slate-600">Rent:</span><span class="font-bold text-lg">₹${(bill.rent || 0).toFixed(2)}</span></div>
+                    ${bill.extra > 0 ? `<div class="flex justify-between items-center"><span class="text-slate-600">Extra Charges:</span><span class="font-bold text-lg">₹${(bill.extra || 0).toFixed(2)}</span></div>` : ''}
+                    ${bill.extraNotes ? `<div class="text-sm text-slate-500 pl-4"><em>Note: ${bill.extraNotes}</em></div>` : ''}
+                    <div class="border-t border-slate-200 my-2"></div>
+                    <div class="flex justify-between items-center text-xl"><span class="font-semibold text-slate-800">Total Bill:</span><span class="font-bold text-amber-600">₹${(bill.total || 0).toFixed(2)}</span></div>
+                `;
+            };
+            const renderAdminPortal = () => {
+                document.getElementById('mess-cost').value = state.settings.messCostPerDay;
+                document.getElementById('rent-cost').value = state.settings.rentPerMonth;
+                
+                const studentListEl = document.getElementById('student-list');
+                studentListEl.innerHTML = state.students.length ? state.students.map(s => `
+                    <div class="flex justify-between items-center bg-slate-50 p-2 rounded-md">
+                        <span class="text-sm">${s.name} (${s.id})</span>
+                        <button data-action="remove-student" data-id="${s.id}" class="text-red-500 hover:text-red-700 text-xs">Remove</button>
+                    </div>`).join('') : `<p class="text-slate-500 text-sm">No students found.</p>`;
+                
+                const selectEl = document.getElementById('admin-student-select');
+                selectEl.innerHTML = '<option value="">Select a student...</option>' + state.students.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+                selectEl.value = state.adminCalendar.selectedStudent;
+
+                document.getElementById('admin-calendar').classList.toggle('hidden', !state.adminCalendar.selectedStudent);
+
+                document.querySelectorAll('.admin-attendance-tab').forEach(tab => {
+                    const isSelected = tab.dataset.tab === state.activeAdminAttendanceTab;
+                    tab.classList.toggle('text-slate-800', isSelected);
+                    tab.classList.toggle('border-slate-500', isSelected);
+                    tab.classList.toggle('text-slate-500', !isSelected);
+                    tab.classList.toggle('border-transparent', !isSelected);
+                    document.getElementById(`admin-attendance-${tab.dataset.tab}`).classList.toggle('hidden', !isSelected);
+                });
+                document.getElementById('month-navigation').style.visibility = state.activeAdminAttendanceTab === 'daily' ? 'hidden' : 'visible';
+                
+                document.getElementById('admin-month-year').textContent = state.adminCalendar.date.toLocaleString('default', { month: 'long', year: 'numeric' });
+
+                if (state.activeAdminAttendanceTab === 'individual' && state.adminCalendar.selectedStudent) {
+                    const student = state.students.find(s => s.id === state.adminCalendar.selectedStudent);
+                    if (student) document.getElementById('admin-calendar-body').innerHTML = createCalendarHTML(state.adminCalendar.date, student.attendance, { studentId: student.id });
+                } else if (state.activeAdminAttendanceTab === 'common') {
+                    renderCommonAttendanceGrid();
+                } else if (state.activeAdminAttendanceTab === 'daily') {
+                    document.getElementById('daily-attendance-datepicker').value = state.adminCalendar.selectedDailyDate;
+                    renderDailyAttendanceList();
+                }
+                renderBillingTable();
+            };
+            const renderCommonAttendanceGrid = () => {
+                const date = state.adminCalendar.date;
+                const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+                
+                let header = Array.from({ length: daysInMonth }, (_, i) => `<th class="p-2 border font-normal">${i + 1}</th>`).join('');
+                let body = state.students.map(student => {
+                    let cells = '';
+                    for (let day = 1; day <= daysInMonth; day++) {
+                        const d = new Date(date.getFullYear(), date.getMonth(), day);
+                        const dateString = formatDate(d);
+                        const status = student.attendance[dateString] || 'Present';
+                        cells += `<td class="attendance-cell border ${status === 'Present' ? 'present' : 'absent'}" data-action="admin-toggle-attendance" data-student-id="${student.id}" data-date="${dateString}"></td>`;
+                    }
+                    return `<tr><td class="p-2 border whitespace-nowrap sticky left-0 bg-white z-10">${student.name}</td>${cells}</tr>`;
+                }).join('');
+
+                document.getElementById('common-attendance-grid').innerHTML = `
+                    <table class="min-w-full text-sm">
+                        <thead class="bg-slate-50"><tr><th class="p-2 border text-left sticky left-0 bg-slate-50 z-10">Student</th>${header}</tr></thead>
+                        <tbody>${body}</tbody>
+                    </table>`;
+            };
+            const renderDailyAttendanceList = () => {
+                const dateString = state.adminCalendar.selectedDailyDate;
+                document.getElementById('daily-attendance-list').innerHTML = state.students.map(student => {
+                    const status = student.attendance[dateString] || 'Present';
+                    return `
+                    <div class="flex justify-between items-center bg-slate-50 p-3 rounded-lg">
+                        <span>${student.name}</span>
+                        <button class="px-3 py-1 text-sm font-medium rounded-full cursor-pointer ${status === 'Present' ? 'present' : 'absent'}" data-action="admin-toggle-attendance" data-student-id="${student.id}" data-date="${dateString}">
+                            ${status}
+                        </button>
+                    </div>`;
+                }).join('') || `<p class="text-slate-500 text-sm text-center">No students found.</p>`;
+            };
+            const renderBillingTable = () => {
+                const tableBody = document.getElementById('billing-table-body');
+                const billsExist = state.students.some(s => s.bill && s.bill.month);
+                if (!billsExist) {
+                    tableBody.innerHTML = `<tr><td colspan="8" class="px-6 py-4 text-center text-slate-500">Bills have not been generated yet.</td></tr>`;
+                    return;
+                }
+                tableBody.innerHTML = state.students.map(student => {
+                    if (!student.bill || !student.bill.month) return '';
+                    const { name, bill } = student;
+                    const daysPresent = state.settings.messCostPerDay > 0 ? Math.round(bill.mess / state.settings.messCostPerDay) : 0;
+                    
+                    const paymentStatusHtml = bill.paid
+                        ? `<span class="text-green-600 font-semibold">Paid</span>`
+                        : `<button data-action="confirm-payment" data-id="${student.id}" class="confirm-payment-btn bg-blue-500 text-white text-xs py-1 px-2 rounded-md hover:bg-blue-600">Mark as Paid</button>`;
+
+                    return `
+                        <tr>
+                            <td class="px-4 py-4 whitespace-nowrap text-sm font-medium text-slate-900">${name}</td>
+                            <td class="px-4 py-4 whitespace-nowrap text-sm text-slate-500">${daysPresent}</td>
+                            <td class="px-4 py-4 whitespace-nowrap text-sm text-slate-500">₹${bill.mess.toFixed(2)}</td>
+                            <td class="px-4 py-4 whitespace-nowrap text-sm text-slate-500">₹${bill.rent.toFixed(2)}</td>
+                            <td class="px-4 py-4"><input type="number" min="0" value="${bill.extra.toFixed(2)}" data-id="${student.id}" data-type="extra-charge" class="bill-input w-24 p-1 border rounded-md"></td>
+                            <td class="px-4 py-4"><input type="text" placeholder="Notes..." value="${bill.extraNotes}" data-id="${student.id}" data-type="extra-notes" class="bill-input w-full p-1 border rounded-md"></td>
+                            <td class="px-4 py-4 whitespace-nowrap text-sm font-bold text-slate-700">₹${bill.total.toFixed(2)}</td>
+                            <td class="px-4 py-4 whitespace-nowrap text-sm text-center">${paymentStatusHtml}</td>
+                        </tr>`;
+                }).join('');
+            };
+
+            // --- EVENT LISTENERS & INITIALIZATION ---
+            const init = () => {
+                // Real-time Listeners
+                db.collection('settings').doc('config').onSnapshot(doc => {
+                    if (doc.exists) {
+                        state.settings = doc.data();
+                    }
+                    if (state.userType === 'admin') renderAdminPortal();
+                });
+                db.collection('students').orderBy('name').onSnapshot(snapshot => {
+                    state.students = snapshot.docs.map(doc => ({ docId: doc.id, ...doc.data() }));
+                    // If a student is logged in, find their updated data
+                    if (state.userType === 'student') {
+                        state.currentUser = state.students.find(s => s.id === state.currentUser.id) || null;
+                        if (!state.currentUser) { // User was deleted
+                           logic.logout();
+                        }
+                    }
+                    render();
+                });
+
+                document.body.addEventListener('click', e => {
+                    const action = e.target.dataset.action;
+                    if (!action) return;
+                    
+                    const actions = {
+                        'logout': () => logic.logout(),
+                        'student-prev-month': () => state.studentCalendarDate.setMonth(state.studentCalendarDate.getMonth() - 1),
+                        'student-next-month': () => state.studentCalendarDate.setMonth(state.studentCalendarDate.getMonth() + 1),
+                        'admin-prev-month': () => state.adminCalendar.date.setMonth(state.adminCalendar.date.getMonth() - 1),
+                        'admin-next-month': () => state.adminCalendar.date.setMonth(state.adminCalendar.date.getMonth() + 1),
+                        'toggle-attendance': () => logic.toggleAttendance(e.target.dataset.date),
+                        'admin-toggle-attendance': () => logic.adminToggleAttendance(e.target.dataset.studentId, e.target.dataset.date),
+                        'remove-student': () => { if (confirm(`Are you sure?`)) logic.removeStudent(e.target.dataset.id); },
+                        'confirm-payment': () => logic.confirmPayment(e.target.dataset.id),
+                        'save-settings': () => {
+                            logic.saveSettings(document.getElementById('mess-cost').value, document.getElementById('rent-cost').value).then(() => {
+                                const successEl = document.getElementById('settings-success');
+                                successEl.textContent = 'Settings saved!';
+                                setTimeout(() => successEl.textContent = '', 2000);
+                            });
+                        },
+                        'generate-bills': () => {
+                            const extra = parseFloat(document.getElementById('common-extra-charge').value) || 0;
+                            const note = document.getElementById('common-extra-note').value.trim();
+                            logic.generateBills(extra, note);
+                        }
+                    };
+                    
+                    if (actions[action]) actions[action]();
+                    render();
+                });
+                
+                document.getElementById('billing-table-body').addEventListener('input', e => {
+                    if (e.target.classList.contains('bill-input')) {
+                        const studentId = e.target.dataset.id;
+                        const row = e.target.closest('tr');
+                        const extraCharge = parseFloat(row.querySelector('[data-type="extra-charge"]').value) || 0;
+                        const extraNotes = row.querySelector('[data-type="extra-notes"]').value.trim();
+                        logic.updateBillExtras(studentId, extraCharge, extraNotes);
+                    }
+                });
+                
+                document.getElementById('show-student-login').addEventListener('click', () => { loginForms.selection.classList.add('hidden'); loginForms.student.classList.remove('hidden'); });
+                document.getElementById('show-admin-login').addEventListener('click', () => { loginForms.selection.classList.add('hidden'); loginForms.admin.classList.remove('hidden'); });
+                document.querySelectorAll('.back-to-selection').forEach(btn => btn.addEventListener('click', () => renderLoginView()));
+
+                loginForms.student.addEventListener('submit', async e => {
+                    e.preventDefault();
+                    document.getElementById('student-error').textContent = '';
+                    const username = document.getElementById('student-username').value;
+                    const password = document.getElementById('student-password').value;
+                    const success = await logic.login(username, password, 'student');
+                    if (success) e.target.reset();
+                    else document.getElementById('student-error').textContent = 'Invalid credentials.';
+                    render();
+                });
+                loginForms.admin.addEventListener('submit', async e => {
+                    e.preventDefault();
+                    document.getElementById('admin-error').textContent = '';
+                    const username = document.getElementById('admin-username').value;
+                    const password = document.getElementById('admin-password').value;
+                    const success = await logic.login(username, password, 'admin');
+                    if (success) e.target.reset();
+                    else document.getElementById('admin-error').textContent = 'Invalid credentials.';
+                    render();
+                });
+
+                document.querySelector('.student-tab').parentElement.addEventListener('click', e => { if(e.target.dataset.tab) { state.activeStudentTab = e.target.dataset.tab; render(); }});
+                document.querySelector('.admin-attendance-tab').parentElement.addEventListener('click', e => { if(e.target.dataset.tab) { state.activeAdminAttendanceTab = e.target.dataset.tab; render(); }});
+
+                document.getElementById('add-student-form').addEventListener('submit', async e => {
+                    e.preventDefault();
+                    await logic.addStudent(
+                        document.getElementById('new-student-name').value, 
+                        document.getElementById('new-student-username').value, 
+                        document.getElementById('new-student-password').value
+                    );
+                    e.target.reset();
+                });
+                
+                document.getElementById('admin-student-select').addEventListener('change', e => { state.adminCalendar.selectedStudent = e.target.value; render(); });
+                document.getElementById('daily-attendance-datepicker').addEventListener('change', e => { state.adminCalendar.selectedDailyDate = e.target.value; render(); });
+
+                render(); // Initial Render
+            };
+
+            init();
+        });
+    </script>
+</body>
+</html>
+
+
+
